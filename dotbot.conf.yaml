@@ -98,6 +98,12 @@
         - "=> shell-dnf: Installing Google Chrome"
       - - sudo -v && sudo rpm -v --import https://download.sublimetext.com/sublimehq-rpm-pub.gpg && sudo dnf -y config-manager addrepo --overwrite --from-repofile=https://download.sublimetext.com/rpm/stable/x86_64/sublime-text.repo && sudo dnf -y install sublime-text
         - "=> shell-dnf: Installing Sublime Text"
+      - - 'rpm -q --quiet rpmfusion-free-release rpmfusion-nonfree-release || { sudo -v && sudo dnf -y install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm; }'
+        - "=> shell-dnf: Enabling RPM Fusion free + nonfree (if missing)"
+      - - 'rpm -q --quiet ffmpeg || { sudo -v && sudo dnf -y swap ffmpeg-free ffmpeg --allowerasing; }'
+        - "=> shell-dnf: Swapping ffmpeg-free for RPM Fusion ffmpeg (if missing)"
+      - - 'rpm -q --quiet intel-media-driver || { sudo -v && sudo dnf -y swap libva-intel-media-driver intel-media-driver; }'
+        - "=> shell-dnf: Swapping libva-intel-media-driver for RPM Fusion intel-media-driver (if missing)"
       - - sudo -v && sudo dnf -y remove
           hydrapaper
         - "=> shell-dnf: Removing packages"
