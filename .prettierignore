@@ -1,2 +1,3 @@
-# Claude Code harness manages settings.json in its own format (conflicts with prettier)
-dotfiles/claude/settings.json
+# Claude Code harness manages these in its own format (conflicts with prettier)
+private/dotfiles/claude/settings.json
+private/dotfiles/claude/settings.local.json
