@@ -36,7 +36,7 @@ REPOS = [
     # Consumers.
     {"name": "ajay.github.io",        "owner": "ajay",     "branch": "main"},
     {"name": "dotfiles",              "owner": "ajay",     "branch": "master"},
-    # {"name": "genealogy",             "owner": "samantha", "branch": "main"},  # TODO: bump build-tools (see docs/TODO.md) before un-commenting
+    {"name": "genealogy",             "owner": "ajay",     "branch": "main"},
     {"name": "site-hangsanfamily",    "owner": "samantha", "branch": "main"},
     {"name": "site-saxenafamily",     "owner": "ajay",     "branch": "main"},
     {"name": "site-srivastavafamily", "owner": "ajay",     "branch": "main"},

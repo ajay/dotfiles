@@ -19,8 +19,7 @@ Two modes, both dry-run by default (use --apply to actually mutate):
                 --yes shouldn't silently discard work.
 
 Positional REPO names filter the operation; bare invocation runs across
-every active entry in REPOS. Commented-out entries (e.g. genealogy) are
-skipped in all-repos mode but can be operated on if named explicitly.
+every entry in REPOS.
 """
 
 import argparse
@@ -43,19 +42,14 @@ REPOS = [
     # Consumers.
     {"name": "ajay.github.io",        "owner": "ajay",     "branch": "main"},
     {"name": "dotfiles",              "owner": "ajay",     "branch": "master"},
-    # {"name": "genealogy",             "owner": "samantha", "branch": "main"},  # TODO: bump build-tools (see docs/TODO.md) before un-commenting
+    {"name": "genealogy",             "owner": "ajay",     "branch": "main"},
     {"name": "site-hangsanfamily",    "owner": "samantha", "branch": "main"},
     {"name": "site-saxenafamily",     "owner": "ajay",     "branch": "main"},
     {"name": "site-srivastavafamily", "owner": "ajay",     "branch": "main"},
     {"name": "travel",                "owner": "ajay",     "branch": "main"},
 ]
 
-# Allow positional REPO args to target the commented-out entries too — the user
-# may want to set them up before un-commenting.
-_INACTIVE_REPOS = [
-    {"name": "genealogy", "owner": "samantha", "branch": "main"},
-]
-_REPO_BY_NAME = {r["name"]: r for r in REPOS + _INACTIVE_REPOS}
+_REPO_BY_NAME = {r["name"]: r for r in REPOS}
 
 
 @dataclass
@@ -333,8 +327,8 @@ def do_reclone(state: RepoState, args) -> str:
 # ---------------------------------------------------------------------------
 
 def resolve_repos(names: list, workdir: Path) -> list:
-    """If names is empty, return all active REPOS. Otherwise resolve each name
-    (may include inactive entries explicitly), erroring on unknown names."""
+    """If names is empty, return all REPOS. Otherwise resolve each name,
+    erroring on unknown names."""
     if not names:
         entries = REPOS
     else:
@@ -377,9 +371,8 @@ def main() -> int:
     )
     ap.add_argument(
         "repos", nargs="*", metavar="REPO",
-        help="Operate on only these repo names (default: all active REPOS). "
-             "Names must match the 'name' field. Inactive (commented-out) "
-             "entries can be operated on if named explicitly.",
+        help="Operate on only these repo names (default: all REPOS). "
+             "Names must match the 'name' field.",
     )
     args = ap.parse_args()
 
