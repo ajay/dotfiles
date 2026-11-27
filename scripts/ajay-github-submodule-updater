@@ -8,6 +8,10 @@ branch tip. Idempotent: re-running after a successful run is a no-op.
 Per-repo `git push` is batched once after all of that repo's bumps,
 so a consumer with N stale submodules makes N commits but only one push
 (and so triggers GitHub Actions only once).
+
+The default dry run only fetches: it plans every bump against each repo's
+origin/<branch> and leaves the clones alone. --apply fast-forwards clones that
+are behind (syncing their submodules to the new pins), then bumps and pushes.
 """
 
 import argparse
@@ -159,7 +163,10 @@ def precheck_repo(state: RepoState, args) -> bool:
         _, count_str, _ = git(
             ["rev-list", "--count", f"{local_sha}..{remote_sha}"], cwd=path,
         )
-        n = int(count_str) if count_str.isdigit() else 0
+        state.pulled = int(count_str) if count_str.isdigit() else 0
+        state.head = remote_sha
+        if not args.apply:
+            return True  # dry run: bump_repo plans against origin/<branch>
         # We already fetched, so merge --ff-only avoids a second network round-trip.
         rc, _, err = git(
             ["merge", "--ff-only", f"origin/{state.branch}"], cwd=path, check=False,
@@ -167,8 +174,13 @@ def precheck_repo(state: RepoState, args) -> bool:
         if rc != 0:
             state.error = f"FF_FAILED: {_first_line(err)}"
             return False
-        state.pulled = n
-        state.head = remote_sha
+        # Move submodule checkouts to the new pins, or the next precheck sees DIRTY.
+        rc, _, err = git(
+            ["submodule", "update", "--init", "--recursive"], cwd=path, check=False,
+        )
+        if rc != 0:
+            state.error = f"SUBMODULE_SYNC_FAILED: {_first_line(err)}"
+            return False
         return True
 
     if rc_ahead == 0:  # local has commits origin doesn't
@@ -183,13 +195,14 @@ def precheck_repo(state: RepoState, args) -> bool:
     return False
 
 
-def parse_gitmodules(path: Path):
-    """Return list of (sub_path, sub_url) tuples for the repo at `path`."""
-    gm = path / ".gitmodules"
-    if not gm.exists():
+def parse_gitmodules(path: Path, ref: str):
+    """Return list of (sub_path, sub_url) tuples from .gitmodules at `ref`."""
+    gm = f"{ref}:.gitmodules"
+    rc, _, _ = git(["cat-file", "-e", gm], cwd=path, check=False)
+    if rc != 0:
         return []
     rc, out, _ = git(
-        ["config", "--file", str(gm), "--get-regexp", r"submodule\..*\.path"],
+        ["config", "--blob", gm, "--get-regexp", r"submodule\..*\.path"],
         cwd=path, check=False,
     )
     if rc != 0 or not out:
@@ -202,7 +215,7 @@ def parse_gitmodules(path: Path):
             continue
         sub_section = key[len("submodule."):-len(".path")]
         rc_url, url, _ = git(
-            ["config", "--file", str(gm), f"submodule.{sub_section}.url"],
+            ["config", "--blob", gm, f"submodule.{sub_section}.url"],
             cwd=path, check=False,
         )
         if rc_url == 0 and url:
@@ -216,12 +229,14 @@ def bump_repo(consumer: RepoState, by_name: dict, args) -> list:
     Mutates consumer.head to the new HEAD if any commits are made (so later
     consumers in the topological order see this repo's post-bump tip)."""
     bumps = []
-    for sub_path, sub_url in parse_gitmodules(consumer.path):
+    # A dry run leaves behind clones alone, so read pins from what --apply would see.
+    ref = "HEAD" if args.apply else f"origin/{consumer.branch}"
+    for sub_path, sub_url in parse_gitmodules(consumer.path, ref):
         sub_name = url_to_name(sub_url)
         if sub_name not in by_name:
             continue
         source = by_name[sub_name]
-        rc, pinned, _ = git(["rev-parse", f"HEAD:{sub_path}"], cwd=consumer.path, check=False)
+        rc, pinned, _ = git(["rev-parse", f"{ref}:{sub_path}"], cwd=consumer.path, check=False)
         if rc != 0 or not pinned:
             continue
         latest = source.head
@@ -291,7 +306,7 @@ def main() -> int:
     args = ap.parse_args()
     if not args.apply:
         args.no_push = True
-        print("DRY RUN — no mutations. Re-run with --apply to commit/push.\n")
+        print("DRY RUN — fetches only; no merges, commits or pushes. Re-run with --apply to commit/push.\n")
 
     states = [
         RepoState(
@@ -311,7 +326,8 @@ def main() -> int:
             ok = False
             s.error = f"PRECHECK_EXCEPTION: {e}"
         if ok:
-            extra = f"  pulled {s.pulled} commit{'s' if s.pulled != 1 else ''}" if s.pulled else ""
+            verb = "pulled" if args.apply else "would pull"
+            extra = f"  {verb} {s.pulled} commit{'s' if s.pulled != 1 else ''}" if s.pulled else ""
             print(f"  {s.slug:<{width}}  OK   ({s.branch}, clean, {s.head[:7]}){extra}")
         else:
             failed.append(s)
